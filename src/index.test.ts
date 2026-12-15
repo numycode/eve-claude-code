@@ -123,6 +123,33 @@ test("a new user message mid-turn stops the held run and replays", async () => {
   assert.ok(!seen.signals[1].aborted);
 });
 
+test("cancelling the turn stops the held run", async () => {
+  const { seen, make } = fakeClaude();
+  const model = claudeCodeForEve("sonnet", {}, make);
+  const turn = new AbortController();
+  await read((await model.doStream({ prompt: user, tools: [weather], abortSignal: turn.signal })).stream);
+  assert.ok(!seen.signals[0].aborted, "held while eve runs the tools");
+
+  turn.abort();
+  assert.ok(seen.signals[0].aborted, "the held run was stopped");
+  await model.doStream({ prompt: [...afterCalls, results], tools: [weather] });
+  assert.equal(seen.runs, 2, "the next step can't resume a stopped run");
+});
+
+test("Claude Code accepts what eve accepts: `format` is not enforced", async () => {
+  const { seen, make } = fakeClaude();
+  const email = {
+    type: "function" as const,
+    name: "send_email",
+    inputSchema: { type: "object" as const, properties: { to: { type: "string" as const, format: "email" }, format: { type: "string" as const } }, required: ["to"] },
+  };
+  await claudeCodeForEve("sonnet", {}, make).doStream({ prompt: user, tools: [weather, email] });
+  const schema = (seen.settings[0].mcpServers!.eve as any).instance._registeredTools.send_email.inputSchema;
+  assert.ok(schema.safeParse({ to: "Bob <bob@x.com>" }).success);
+  assert.ok(!schema.safeParse({ to: 1 }).success, "types are still checked");
+  assert.ok("format" in schema.shape, "a property named format is kept");
+});
+
 test("a turn without tools passes through", async () => {
   const make = (): LanguageModelV4 => ({
     specificationVersion: "v4", provider: "fake", modelId: "fake", supportedUrls: {},

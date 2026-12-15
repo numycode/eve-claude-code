@@ -240,7 +240,9 @@ function toText(o: LanguageModelV4ToolResultOutput): string {
 
 function toZodObject(schema: unknown) {
   try {
-    const s = z.fromJSONSchema(schema as never);
+    // eve treats `format` as a note only; if zod enforced it, Claude Code would reject a call eve already ran.
+    const noFormat = JSON.parse(JSON.stringify(schema), (k, v) => (k === "format" && typeof v === "string" ? undefined : v));
+    const s = z.fromJSONSchema(noFormat);
     if (s instanceof z.ZodObject) return s;
   } catch {}
   // shortcut: schemas zod can't convert reach Claude as an open object; eve still validates the input. Upgrade if a tool needs its schema shown.
