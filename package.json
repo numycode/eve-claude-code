@@ -1,12 +1,36 @@
 {
-  "name": "eve-claude-code",
+  "name": "@numycode/eve-claude-agent",
   "version": "0.1.0",
-  "private": true,
+  "description": "Run an eve agent on your own Claude plan, through the Claude Code you are signed in to (Claude Agent SDK).",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/numycode/eve-claude-code.git"
+  },
+  "keywords": [
+    "eve",
+    "ai-sdk",
+    "claude",
+    "claude-agent-sdk"
+  ],
   "type": "module",
-  "exports": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
     "test": "node --test src/*.test.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "dependencies": {
     "@ai-sdk/provider": "^4.0.40",

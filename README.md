@@ -1,19 +1,19 @@
-# eve-claude-code
+# @numycode/eve-claude-agent
 
 Run an [eve](https://www.npmjs.com/package/eve) agent on your Claude plan, through the real Claude Code process that the Claude Agent SDK starts. It sits on top of `ai-sdk-provider-claude-code` 4.x (AI SDK v7). It doesn't spoof Claude Code or read its token: Claude Code itself uses the login on your machine.
 
 ## Use
 
 1. On the same machine, install Claude Code and run `claude` then `/login` with your Pro account.
-2. Add this package to the eve app (`npm i ../eve-claude-code` or copy `src/index.ts`).
+2. In the eve app: `npm i @numycode/eve-claude-agent`.
 3. `agent/agent.ts`:
 
 ```ts
 import { defineAgent } from "eve";
-import { claudeCodeForEve } from "eve-claude-code";
+import { claudeAgentForEve } from "@numycode/eve-claude-agent";
 
 export default defineAgent({
-  model: claudeCodeForEve("sonnet"), // or "opus", "haiku", a full model id
+  model: claudeAgentForEve("sonnet"), // or "opus", "haiku", a full model id
   modelContextWindowTokens: 200_000, // the gateway has no metadata for this model
 });
 ```
@@ -33,6 +33,8 @@ On each model step:
 The second argument takes any `ai-sdk-provider-claude-code` setting (`permissionMode`, `systemPrompt`, `onSdkMessage`, ...).
 
 ## Limits
+
+- Unofficial: not made, endorsed or supported by Anthropic or Vercel. It runs the Claude Code you installed and signed in to; it never reads or reuses its login.
 
 - Local only (`eve dev` / `eve start` on your machine). A deployment has no Claude login.
 - Personal use only. The Agent SDK docs forbid offering claude.ai login or plan limits to other users.

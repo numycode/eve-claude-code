@@ -45,7 +45,7 @@ const held = new Map<string, Run>(); // waiting tool call id -> run
  * go back into that same run, so Claude sees real tool results. If the run is gone (restart,
  * timeout, a new user message mid-turn), the step starts a new run that replays the history as text.
  */
-export function claudeCodeForEve(
+export function claudeAgentForEve(
   modelId: ClaudeCodeModelId,
   settings: ClaudeCodeSettings = {},
   makeInner: MakeInner = (id, s) => createClaudeCode()(id, s),
@@ -137,7 +137,7 @@ export function claudeCodeForEve(
 
   return {
     specificationVersion: "v4",
-    provider: "claude-code-eve",
+    provider: "claude-agent",
     modelId,
     supportedUrls: {},
     doStream,

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { LanguageModelV4, LanguageModelV4Prompt, LanguageModelV4StreamPart } from "@ai-sdk/provider";
 import type { ClaudeCodeSettings } from "ai-sdk-provider-claude-code";
-import { claudeCodeForEve } from "./index.ts";
+import { claudeAgentForEve } from "./index.ts";
 
 type Part = LanguageModelV4StreamPart;
 const usage = { inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 1, text: 1, reasoning: 0 } };
@@ -82,7 +82,7 @@ const results: LanguageModelV4Prompt[number] = {
 
 test("eve's tool results go back into the same Claude Code run", async () => {
   const { seen, make } = fakeClaude();
-  const model = claudeCodeForEve("sonnet", {}, make);
+  const model = claudeAgentForEve("sonnet", {}, make);
 
   const step1 = await read((await model.doStream({ prompt: user, tools: [weather] })).stream);
   assert.deepEqual(step1.filter((p) => p.type === "tool-call"), [
@@ -113,7 +113,7 @@ test("eve's tool results go back into the same Claude Code run", async () => {
 
 test("a new user message mid-turn stops the held run and replays", async () => {
   const { seen, make } = fakeClaude();
-  const model = claudeCodeForEve("sonnet", {}, make);
+  const model = claudeAgentForEve("sonnet", {}, make);
   await read((await model.doStream({ prompt: user, tools: [weather] })).stream);
 
   const steered = [...afterCalls, results, { role: "user" as const, content: [{ type: "text" as const, text: "also Paris" }] }];
@@ -125,7 +125,7 @@ test("a new user message mid-turn stops the held run and replays", async () => {
 
 test("cancelling the turn stops the held run", async () => {
   const { seen, make } = fakeClaude();
-  const model = claudeCodeForEve("sonnet", {}, make);
+  const model = claudeAgentForEve("sonnet", {}, make);
   const turn = new AbortController();
   await read((await model.doStream({ prompt: user, tools: [weather], abortSignal: turn.signal })).stream);
   assert.ok(!seen.signals[0].aborted, "held while eve runs the tools");
@@ -143,7 +143,7 @@ test("Claude Code accepts what eve accepts: `format` is not enforced", async () 
     name: "send_email",
     inputSchema: { type: "object" as const, properties: { to: { type: "string" as const, format: "email" }, format: { type: "string" as const } }, required: ["to"] },
   };
-  await claudeCodeForEve("sonnet", {}, make).doStream({ prompt: user, tools: [weather, email] });
+  await claudeAgentForEve("sonnet", {}, make).doStream({ prompt: user, tools: [weather, email] });
   const schema = (seen.settings[0].mcpServers!.eve as any).instance._registeredTools.send_email.inputSchema;
   assert.ok(schema.safeParse({ to: "Bob <bob@x.com>" }).success);
   assert.ok(!schema.safeParse({ to: 1 }).success, "types are still checked");
@@ -162,7 +162,7 @@ test("a turn without tools passes through", async () => {
       return { stream: new ReadableStream({ start(c) { items.forEach((i) => c.enqueue(i)); c.close(); } }) };
     },
   });
-  const res = await claudeCodeForEve("sonnet", {}, make).doGenerate({ prompt: user });
+  const res = await claudeAgentForEve("sonnet", {}, make).doGenerate({ prompt: user });
   assert.deepEqual(res.content, [{ type: "text", text: "hi" }]);
   assert.equal(res.finishReason.unified, "stop");
 });
