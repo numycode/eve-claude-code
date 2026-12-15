@@ -25,8 +25,8 @@ On each model step:
 
 1. eve's tool declarations become one in-process MCP server (`createAiSdkMcpServer`), so Claude sees them as `mcp__eve__<name>`.
 2. Claude Code's own built-in tools are off (`tools: []`). Bash and file work goes through eve's sandbox tools, not your machine.
-3. When Claude's message calls eve tools, the run is stopped at `message_stop`. eve gets ordinary `tool-call`s (prefix removed, parallel calls kept) and `finishReason: tool-calls`. The MCP stub never runs anything.
-4. eve runs the tools and calls the model again. The provider replays the history to a fresh Claude Code run.
+3. When Claude's message calls eve tools, the step ends at `message_stop`. eve gets ordinary `tool-call`s (prefix removed, parallel calls kept) and `finishReason: tool-calls`. The Claude Code run stays open, waiting in the MCP tool.
+4. eve runs the tools and calls the model again with the results. They go back into the same run as real tool results (errors and denials as `isError`), and Claude carries on. A `PreToolUse` hook tells the bridge which call is running; eve tools run one at a time inside Claude Code.
 5. `ANTHROPIC_API_KEY` and `CLAUDE_CODE_SIMPLE` are removed from Claude Code's env so it uses your plan login. Pass `env` to override.
 6. Claude Code's own settings, CLAUDE.md, hooks, skills, memory, tool search and auto-compaction are off, following [OpenCode's Claude Agent provider](https://github.com/anomalyco/opencode/blob/dev/specs/v2/claude-agent-provider.md). Anything not pre-approved is refused (`permissionMode: "dontAsk"`).
 
@@ -36,8 +36,9 @@ The second argument takes any `ai-sdk-provider-claude-code` setting (`permission
 
 - Local only (`eve dev` / `eve start` on your machine). A deployment has no Claude login.
 - Personal use only. The Agent SDK docs forbid offering claude.ai login or plan limits to other users.
-- Each step starts a new Claude Code process and replays the history as text (`[Tool call: x(...)]`, `Tool Result (x): ...`). Expect slower steps than a direct API model, and weaker prompt caching.
-- Token usage is unknown on steps that end in a tool call, so eve's cost and session limits under-count.
+- Fallback: when the held run is gone (eve restarted or replayed a step, a new user message arrived mid-turn, or eve took over 15 minutes to answer), the step starts a new Claude Code run that replays the history as text. Claude then can't tell the old results are real and may repeat a tool call once.
+- Held runs live in memory, keyed by tool call id: one process, not shared between eve workers.
+- Token usage is unknown on steps that end in a tool call (the run's total comes with its last step), so eve's cost and session limits under-count.
 - Ignored by Claude Code: temperature, max output tokens, `toolChoice` other than auto, stop sequences.
 
 `npm test` runs the self-check with a fake Claude Code.

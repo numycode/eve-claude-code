@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { LanguageModelV4, LanguageModelV4CallOptions, LanguageModelV4StreamPart } from "@ai-sdk/provider";
+import type { LanguageModelV4, LanguageModelV4Prompt, LanguageModelV4StreamPart } from "@ai-sdk/provider";
 import type { ClaudeCodeSettings } from "ai-sdk-provider-claude-code";
 import { claudeCodeForEve } from "./index.ts";
 
+type Part = LanguageModelV4StreamPart;
 const usage = { inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 1, text: 1, reasoning: 0 } };
 const weather = {
   type: "function" as const,
@@ -11,78 +12,130 @@ const weather = {
   description: "Get the weather.",
   inputSchema: { type: "object" as const, properties: { city: { type: "string" as const } }, required: ["city"] },
 };
+const user: LanguageModelV4Prompt = [{ role: "user", content: [{ type: "text", text: "weather in Oslo and Rome?" }] }];
+const calls = [{ id: "toolu_1", city: "Oslo" }, { id: "toolu_2", city: "Rome" }];
 
-/** Fake Claude Code: one assistant message with two parallel eve tool calls, then waits to be stopped. */
-function fakeClaude(seen: { settings?: ClaudeCodeSettings; options?: LanguageModelV4CallOptions }) {
-  return (_id: string, settings: ClaudeCodeSettings): LanguageModelV4 => ({
+/**
+ * Fake Claude Code run: one message with two parallel eve tool calls, then it runs them one at a
+ * time the way the CLI does (PreToolUse hook, then the MCP tool), then answers with what it got.
+ */
+function fakeClaude() {
+  const seen = { runs: 0, settings: [] as ClaudeCodeSettings[], signals: [] as AbortSignal[], gotBack: [] as unknown[] };
+  const make = (_id: string, settings: ClaudeCodeSettings): LanguageModelV4 => ({
     specificationVersion: "v4", provider: "fake", modelId: "fake", supportedUrls: {},
     doGenerate: () => { throw new Error("unused"); },
     async doStream(options) {
-      seen.settings = settings;
-      seen.options = options;
-      const sdk = (event: unknown) => settings.onSdkMessage?.({ type: "stream_event", parent_tool_use_id: null, event } as never);
-      const stream = new ReadableStream<LanguageModelV4StreamPart>({
+      seen.runs++;
+      seen.settings.push(settings);
+      seen.signals.push(options.abortSignal!);
+      const raw = (event: unknown): Part => ({ type: "raw", rawValue: { type: "stream_event", parent_tool_use_id: null, event } });
+      const stream = new ReadableStream<Part>({
         async start(c) {
           c.enqueue({ type: "stream-start", warnings: [] });
-          c.enqueue({ type: "text-start", id: "t" });
-          c.enqueue({ type: "text-delta", id: "t", delta: "checking" });
-          c.enqueue({ type: "text-end", id: "t" });
-          for (const [id, city] of [["toolu_1", "Oslo"], ["toolu_2", "Rome"]]) {
-            sdk({ type: "content_block_start", content_block: { type: "tool_use", name: "mcp__eve__get_weather" } });
+          c.enqueue({ type: "text-start", id: "t1" });
+          c.enqueue({ type: "text-delta", id: "t1", delta: "checking" });
+          c.enqueue({ type: "text-end", id: "t1" });
+          for (const { id, city } of calls) {
             c.enqueue({ type: "tool-input-start", id, toolName: "mcp__eve__get_weather", providerExecuted: true, dynamic: true });
             c.enqueue({ type: "tool-input-end", id });
             c.enqueue({ type: "tool-call", toolCallId: id, toolName: "mcp__eve__get_weather", input: JSON.stringify({ city }), providerExecuted: true, dynamic: true });
           }
-          sdk({ type: "message_stop" });
-          const signal = options.abortSignal!;
-          await new Promise((r) => (signal.aborted ? r(0) : signal.addEventListener("abort", r)));
-          c.enqueue({ type: "error", error: signal.reason }); // what the real provider emits on abort
+          c.enqueue(raw({ type: "message_stop" }));
+          const handler = (settings.mcpServers!.eve as any).instance._registeredTools.get_weather.handler;
+          const preToolUse = settings.hooks!.PreToolUse!.at(-1)!.hooks[0];
+          for (const { id, city } of calls) {
+            await preToolUse({}, id, { signal: options.abortSignal });
+            const result = await handler({ city }, {});
+            seen.gotBack.push(result);
+            c.enqueue({ type: "tool-result", toolCallId: id, toolName: "mcp__eve__get_weather", result, providerExecuted: true } as Part);
+          }
+          c.enqueue({ type: "text-start", id: "t2" });
+          c.enqueue({ type: "text-delta", id: "t2", delta: "done" });
+          c.enqueue({ type: "text-end", id: "t2" });
+          c.enqueue({ type: "finish", usage, finishReason: { unified: "stop", raw: "end_turn" } });
           c.close();
         },
       });
       return { stream };
     },
   });
+  return { seen, make };
 }
 
-test("eve tool calls go back to eve and the run stops", async () => {
-  const seen: Parameters<typeof fakeClaude>[0] = {};
-  const model = claudeCodeForEve("sonnet", {}, fakeClaude(seen));
-  const { stream } = await model.doStream({ prompt: [{ role: "user", content: [{ type: "text", text: "hi" }] }], tools: [weather] });
-  const parts: LanguageModelV4StreamPart[] = [];
+async function read(stream: ReadableStream<Part>) {
+  const parts: Part[] = [];
   for await (const p of stream) parts.push(p);
+  return parts;
+}
 
-  const calls = parts.filter((p) => p.type === "tool-call");
-  assert.deepEqual(calls, [
+const afterCalls: LanguageModelV4Prompt = [
+  ...user,
+  { role: "assistant", content: calls.map(({ id, city }) => ({ type: "tool-call" as const, toolCallId: id, toolName: "get_weather", input: { city } })) },
+];
+const results: LanguageModelV4Prompt[number] = {
+  role: "tool",
+  content: [
+    { type: "tool-result", toolCallId: "toolu_1", toolName: "get_weather", output: { type: "json", value: { sky: "snow" } } },
+    { type: "tool-result", toolCallId: "toolu_2", toolName: "get_weather", output: { type: "execution-denied", reason: "not approved" } },
+  ],
+};
+
+test("eve's tool results go back into the same Claude Code run", async () => {
+  const { seen, make } = fakeClaude();
+  const model = claudeCodeForEve("sonnet", {}, make);
+
+  const step1 = await read((await model.doStream({ prompt: user, tools: [weather] })).stream);
+  assert.deepEqual(step1.filter((p) => p.type === "tool-call"), [
     { type: "tool-call", toolCallId: "toolu_1", toolName: "get_weather", input: '{"city":"Oslo"}' },
     { type: "tool-call", toolCallId: "toolu_2", toolName: "get_weather", input: '{"city":"Rome"}' },
   ]);
-  assert.equal(parts.at(-1)?.type, "finish");
-  assert.equal((parts.at(-1) as { finishReason: { unified: string } }).finishReason.unified, "tool-calls");
-  assert.ok(!parts.some((p) => p.type === "error"));
+  assert.equal((step1.at(-1) as Extract<Part, { type: "finish" }>).finishReason.unified, "tool-calls");
+  assert.ok(!step1.some((p) => p.type === "raw"), "raw parts stay hidden unless eve asks");
 
-  assert.equal(seen.options?.tools, undefined);
-  assert.deepEqual(seen.settings?.tools, []);
-  assert.deepEqual(seen.settings?.allowedTools, ["mcp__eve__get_weather"]);
-  assert.equal(seen.settings?.env?.ANTHROPIC_API_KEY, undefined);
-  assert.equal(seen.settings?.env?.ENABLE_TOOL_SEARCH, "false");
-  assert.equal(seen.settings?.permissionMode, "dontAsk");
-  assert.ok(seen.settings?.mcpServers?.eve, "eve MCP server is registered");
+  const step2 = await read((await model.doStream({ prompt: [...afterCalls, results], tools: [weather] })).stream);
+  assert.equal(seen.runs, 1, "no second Claude Code run");
+  assert.deepEqual(seen.gotBack, [
+    { content: [{ type: "text", text: '{"sky":"snow"}' }] },
+    { isError: true, content: [{ type: "text", text: "Execution denied: not approved" }] },
+  ]);
+  assert.equal(step2[0].type, "stream-start");
+  assert.ok(!step2.some((p) => p.type === "tool-result"), "the stub's copies of eve's results are dropped");
+  assert.deepEqual(step2.filter((p) => p.type === "text-delta").map((p) => p.delta), ["done"]);
+  assert.equal((step2.at(-1) as Extract<Part, { type: "finish" }>).finishReason.unified, "stop");
+
+  const s = seen.settings[0];
+  assert.deepEqual(s.tools, []);
+  assert.deepEqual(s.allowedTools, ["mcp__eve__get_weather"]);
+  assert.equal(s.permissionMode, "dontAsk");
+  assert.equal(s.env?.ANTHROPIC_API_KEY, undefined);
+  assert.equal(s.env?.ENABLE_TOOL_SEARCH, "false");
 });
 
-test("a turn without tool calls passes through", async () => {
-  const inner = (_: string, __: ClaudeCodeSettings): LanguageModelV4 => ({
+test("a new user message mid-turn stops the held run and replays", async () => {
+  const { seen, make } = fakeClaude();
+  const model = claudeCodeForEve("sonnet", {}, make);
+  await read((await model.doStream({ prompt: user, tools: [weather] })).stream);
+
+  const steered = [...afterCalls, results, { role: "user" as const, content: [{ type: "text" as const, text: "also Paris" }] }];
+  await model.doStream({ prompt: steered, tools: [weather] });
+  assert.equal(seen.runs, 2);
+  assert.ok(seen.signals[0].aborted, "the old run was stopped");
+  assert.ok(!seen.signals[1].aborted);
+});
+
+test("a turn without tools passes through", async () => {
+  const make = (): LanguageModelV4 => ({
     specificationVersion: "v4", provider: "fake", modelId: "fake", supportedUrls: {},
     doGenerate: () => { throw new Error("unused"); },
     async doStream() {
-      const items: LanguageModelV4StreamPart[] = [
-        { type: "text-start", id: "t" }, { type: "text-delta", id: "t", delta: "done" }, { type: "text-end", id: "t" },
+      const items: Part[] = [
+        { type: "text-start", id: "t" }, { type: "text-delta", id: "t", delta: "hi" }, { type: "text-end", id: "t" },
         { type: "finish", usage, finishReason: { unified: "stop", raw: "end_turn" } },
       ];
       return { stream: new ReadableStream({ start(c) { items.forEach((i) => c.enqueue(i)); c.close(); } }) };
     },
   });
-  const res = await claudeCodeForEve("sonnet", {}, inner).doGenerate({ prompt: [], tools: [weather] });
-  assert.deepEqual(res.content, [{ type: "text", text: "done" }]);
+  const res = await claudeCodeForEve("sonnet", {}, make).doGenerate({ prompt: user });
+  assert.deepEqual(res.content, [{ type: "text", text: "hi" }]);
   assert.equal(res.finishReason.unified, "stop");
 });
