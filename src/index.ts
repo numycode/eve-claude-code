@@ -24,13 +24,13 @@ const IDLE_MS = 15 * 60_000;
 const TOOL_CALLS: LanguageModelV4FinishReason = { unified: "tool-calls", raw: "tool_use" };
 
 // The SDK finds its native binary next to its own files, which a bundled deployment (Vercel) moves away.
-// Resolving the platform package from here lets eve's build trace it and gives the SDK a real path.
+// On linux-x64 (Vercel) use the binary package we pin to the SDK's version; elsewhere the SDK's own lookup applies.
 const CLAUDE_BIN = (() => {
+  if (process.platform !== "linux" || process.arch !== "x64") return undefined;
   try {
-    const pkg = `@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/package.json`;
-    return join(dirname(createRequire(import.meta.url).resolve(pkg)), process.platform === "win32" ? "claude.exe" : "claude");
+    return join(dirname(createRequire(import.meta.url).resolve("@anthropic-ai/claude-agent-sdk-linux-x64/package.json")), "claude");
   } catch {
-    return undefined; // not installed for this platform: the SDK's own lookup applies
+    return undefined; // not installed (e.g. musl): the SDK's own lookup applies
   }
 })();
 

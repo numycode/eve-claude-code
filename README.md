@@ -65,6 +65,8 @@ Steps can land on different function instances, so held runs are often gone and 
 
 ## Releasing
 
+When bumping `ai-sdk-provider-claude-code`, set `optionalDependencies` and README Vercel step 1 to its Agent SDK version.
+
 `.github/workflows/publish.yml` stages a release on npm when a `v*` tag is pushed; it goes live only after a maintainer approves it with 2FA.
 
 1. Once, on npmjs.com: package Settings → Trusted publishing → GitHub Actions, with user `numycode`, repository `eve-claude-code`, workflow `publish.yml`, allowed actions: stage only. The first CI publish must happen within 2 days of adding it.

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { LanguageModelV4, LanguageModelV4Prompt, LanguageModelV4StreamPart } from "@ai-sdk/provider";
 import type { ClaudeCodeSettings } from "ai-sdk-provider-claude-code";
@@ -113,6 +113,8 @@ test("eve's tool results go back into the same Claude Code run", async () => {
   if (process.platform === "linux" && process.arch === "x64") {
     assert.match(s.pathToClaudeCodeExecutable!, /claude-agent-sdk-linux-x64[\\/]claude$/);
     assert.ok(existsSync(s.pathToClaudeCodeExecutable!), "the native binary is where the path says");
+    const version = (p: string) => JSON.parse(readFileSync(new URL(`../node_modules/${p}/package.json`, import.meta.url), "utf8")).version;
+    assert.equal(version("@anthropic-ai/claude-agent-sdk-linux-x64"), version("@anthropic-ai/claude-agent-sdk"), "binary and SDK versions match");
   }
 });
 
