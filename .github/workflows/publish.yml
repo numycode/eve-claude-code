@@ -1,0 +1,29 @@
+name: Publish
+
+# Push a tag like v0.1.1 (`npm version patch && git push --follow-tags`).
+# CI stages the release on npm; it goes live only after a maintainer approves it with 2FA:
+#   npm stage list @numycode/eve-claude-agent && npm stage approve <stage-id>
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  id-token: write # npm trusted publishing (OIDC): no npm token stored here
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+          package-manager-cache: false # no caches in release builds
+      - run: npm install -g npm@11 # `npm stage` needs npm 11.15+
+      - name: Tag matches package.json version
+        run: test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
+      - run: npm ci
+      - run: npm run typecheck && npm test && npm run build
+      - run: npm stage publish

@@ -44,3 +44,11 @@ The second argument takes any `ai-sdk-provider-claude-code` setting (`permission
 - Ignored by Claude Code: temperature, max output tokens, `toolChoice` other than auto, stop sequences.
 
 `npm test` runs the self-check with a fake Claude Code.
+
+## Releasing
+
+`.github/workflows/publish.yml` stages a release on npm when a `v*` tag is pushed; it goes live only after a maintainer approves it with 2FA.
+
+1. Once, on npmjs.com: package Settings → Trusted publishing → GitHub Actions, with user `numycode`, repository `eve-claude-code`, workflow `publish.yml`, allowed actions: stage only. The first CI publish must happen within 2 days of adding it.
+2. Release: `npm version patch && git push --follow-tags`.
+3. Approve: `npm stage list @numycode/eve-claude-agent`, then `npm stage approve <stage-id>` (or the Staged Packages tab on npmjs.com).
