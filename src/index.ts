@@ -13,6 +13,8 @@ import {
   type ClaudeCodeModelId,
   type ClaudeCodeSettings,
 } from "ai-sdk-provider-claude-code";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { z } from "zod";
 
 const SERVER = "eve";
@@ -20,6 +22,17 @@ const PREFIX = `mcp__${SERVER}__`;
 // shortcut: a run waiting this long for eve's results is stopped and the next step replays as text; raise it if approvals take longer.
 const IDLE_MS = 15 * 60_000;
 const TOOL_CALLS: LanguageModelV4FinishReason = { unified: "tool-calls", raw: "tool_use" };
+
+// The SDK finds its native binary next to its own files, which a bundled deployment (Vercel) moves away.
+// Resolving the platform package from here lets eve's build trace it and gives the SDK a real path.
+const CLAUDE_BIN = (() => {
+  try {
+    const pkg = `@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/package.json`;
+    return join(dirname(createRequire(import.meta.url).resolve(pkg)), process.platform === "win32" ? "claude.exe" : "claude");
+  } catch {
+    return undefined; // not installed for this platform: the SDK's own lookup applies
+  }
+})();
 
 type Part = LanguageModelV4StreamPart;
 type MakeInner = (modelId: ClaudeCodeModelId, settings: ClaudeCodeSettings) => LanguageModelV4;
@@ -76,6 +89,7 @@ export function claudeAgentForEve(
       settings: { disableAllHooks: true },
       permissionMode: "dontAsk", // anything not pre-approved is refused, never prompted
       verbatimPrompts: true, // no @path expansion or slash commands in eve's text
+      ...(CLAUDE_BIN && { pathToClaudeCodeExecutable: CLAUDE_BIN }),
       ...settings,
       // No built-in Claude Code tools: eve's own bash/file tools run in eve's sandbox, not on this machine.
       tools: settings.tools ?? [],

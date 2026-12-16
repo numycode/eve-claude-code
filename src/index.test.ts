@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { test } from "node:test";
 import type { LanguageModelV4, LanguageModelV4Prompt, LanguageModelV4StreamPart } from "@ai-sdk/provider";
 import type { ClaudeCodeSettings } from "ai-sdk-provider-claude-code";
@@ -109,6 +110,10 @@ test("eve's tool results go back into the same Claude Code run", async () => {
   assert.equal(s.permissionMode, "dontAsk");
   assert.equal(s.env?.ANTHROPIC_API_KEY, undefined);
   assert.equal(s.env?.ENABLE_TOOL_SEARCH, "false");
+  if (process.platform === "linux" && process.arch === "x64") {
+    assert.match(s.pathToClaudeCodeExecutable!, /claude-agent-sdk-linux-x64[\\/]claude$/);
+    assert.ok(existsSync(s.pathToClaudeCodeExecutable!), "the native binary is where the path says");
+  }
 });
 
 test("a new user message mid-turn stops the held run and replays", async () => {

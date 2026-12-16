@@ -1,6 +1,6 @@
 {
   "name": "@numycode/eve-claude-agent",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Run an eve agent on your own Claude plan, through the Claude Code you are signed in to (Claude Agent SDK).",
   "license": "MIT",
   "repository": {
@@ -44,5 +44,8 @@
   "devDependencies": {
     "@types/node": "^22",
     "typescript": "^5.9"
+  },
+  "optionalDependencies": {
+    "@anthropic-ai/claude-agent-sdk-linux-x64": "0.3.337"
   }
 }

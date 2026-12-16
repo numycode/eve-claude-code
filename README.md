@@ -36,7 +36,7 @@ The second argument takes any `ai-sdk-provider-claude-code` setting (`permission
 
 - Unofficial: not made, endorsed or supported by Anthropic or Vercel. It runs the Claude Code you installed and signed in to; it never reads or reuses its login.
 
-- Local only (`eve dev` / `eve start` on your machine). A deployment has no Claude login.
+- Made for your machine (`eve dev` / `eve start`). Vercel works with the setup below, but expect more fallbacks there (see held runs).
 - Personal use only. The Agent SDK docs forbid offering claude.ai login or plan limits to other users.
 - Fallback: when the held run is gone (eve restarted or replayed a step, a new user message arrived mid-turn, or eve took over 15 minutes to answer), the step starts a new Claude Code run that replays the history as text. Claude then can't tell the old results are real and may repeat a tool call once.
 - Held runs live in memory, keyed by tool call id: one process, not shared between eve workers.
@@ -44,6 +44,24 @@ The second argument takes any `ai-sdk-provider-claude-code` setting (`permission
 - Ignored by Claude Code: temperature, max output tokens, `toolChoice` other than auto, stop sequences.
 
 `npm test` runs the self-check with a fake Claude Code.
+
+## Vercel
+
+A deployment has no Claude Code login and its bundler drops the native Claude Code binary, so:
+
+1. In your eve app, add the binary package at the exact Agent SDK version this package uses (now `0.3.337`). It is optional so installs on macOS/Windows still work:
+   `npm i -O @anthropic-ai/claude-agent-sdk-linux-x64@0.3.337`
+2. Keep it in the build output (it is spawned, not imported, so tracing misses it) in `agent/agent.ts`:
+   ```ts
+   build: { externalDependencies: ["@anthropic-ai/claude-agent-sdk-linux-x64"] },
+   ```
+3. Vercel environment variables:
+   - `CLAUDE_CODE_OAUTH_TOKEN`: from `claude setup-token` (a one-year token for your Claude plan, made for SDK and CI use). Treat it like a password.
+   - `CLAUDE_CONFIG_DIR=/tmp/claude`: the function's filesystem is read-only except `/tmp`.
+   - `VERCEL_SUPPORT_LARGE_FUNCTIONS=1`: the binary makes each function ~420 MB, over the 250 MB limit.
+4. Protect every route (replace `placeholderAuth()`, or turn on Vercel Deployment Protection): anyone who can reach the agent spends your plan.
+
+Steps can land on different function instances, so held runs are often gone and the text-replay fallback is more common than locally.
 
 ## Releasing
 
