@@ -2,5 +2,12 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "config:recommended"
+  ],
+  "packageRules": [
+    {
+      "description": "Bumped by hand: must equal the Agent SDK version of the pinned ai-sdk-provider-claude-code (see README, Releasing)",
+      "matchPackageNames": ["@anthropic-ai/claude-agent-sdk-linux-x64"],
+      "enabled": false
+    }
   ]
 }
