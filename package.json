@@ -42,7 +42,7 @@
     "eve": "^1.14.0"
   },
   "devDependencies": {
-    "@types/node": "^22",
+    "@types/node": "^26.0.0",
     "typescript": "^5.9"
   },
   "optionalDependencies": {
