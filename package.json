@@ -43,7 +43,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.0.0",
-    "typescript": "^5.9"
+    "typescript": "^7.0.0"
   },
   "optionalDependencies": {
     "@anthropic-ai/claude-agent-sdk-linux-x64": "0.3.337"
