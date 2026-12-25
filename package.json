@@ -34,7 +34,7 @@
   },
   "dependencies": {
     "@ai-sdk/provider": "^4.0.40",
-    "ai-sdk-provider-claude-code": "4.6.1",
+    "ai-sdk-provider-claude-code": "4.7.0",
     "zod": "^4.6.7"
   },
   "peerDependencies": {
